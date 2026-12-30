@@ -80,15 +80,18 @@ if (calmo) {
   };
 
   // 3. entrada ao rolar (blocos, títulos, linhas e números usam a mesma classe .on)
+  const revelar = (el: Element) => {
+    if (el.classList.contains('on')) return;
+    el.classList.add('on');
+    if ((el as HTMLElement).dataset.conta !== undefined) contar(el);
+    ver.unobserve(el);
+  };
+  // (sem margem de corte embaixo: no celular o último número da faixa fica rente à base da tela e nunca "entrava")
   const ver = new IntersectionObserver((entradas) => {
-    for (const e of entradas) {
-      if (!e.isIntersecting) continue;
-      e.target.classList.add('on');
-      if ((e.target as HTMLElement).dataset.conta !== undefined) contar(e.target);
-      ver.unobserve(e.target);
-    }
-  }, { rootMargin: '0px 0px -8% 0px', threshold: 0.1 });
-  document.querySelectorAll('.rv, [data-compor], [data-conta]').forEach((el) => ver.observe(el));
+    for (const e of entradas) if (e.isIntersecting) revelar(e.target);
+  }, { threshold: 0.01 });
+  const animados = '.rv, [data-compor], [data-conta]';
+  document.querySelectorAll(animados).forEach((el) => ver.observe(el));
 
   // 4. leitura: as palavras acendem conforme a rolagem; o destaque se pinta quando todas as palavras dele foram lidas
   const leituras = [...document.querySelectorAll<HTMLElement>('[data-ler]')].map((el) => ({
@@ -188,6 +191,9 @@ if (calmo) {
       document.getElementById('topo')?.classList.toggle('escuro', atual === laminas.length - 1 && !noRodape);
       if (atual !== pagina) {
         pagina = atual;
+        // garantia: tudo o que anima na página que acabou de chegar aparece, mesmo o que ficou fora da área visível
+        // (com a barra de endereço do celular aberta, a base da página fica abaixo da tela)
+        laminas[atual].querySelectorAll(animados).forEach(revelar);
         const id = atual > 0 ? nomes[atual] : '';
         history.replaceState(null, '', id ? `#${id}` : location.pathname + location.search);
       }
