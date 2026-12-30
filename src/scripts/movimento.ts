@@ -104,18 +104,32 @@ if (calmo) {
   // Cada lâmina é uma página: se o conteúdo passar da altura da tela, ele é reduzido até caber (no máximo 20%).
   // Abaixo disso o texto ficaria pequeno demais, então a lâmina mantém o tamanho e rola na vertical antes de trocar.
   // Depois, cada lâmina gruda quando o seu final encosta na base da tela.
+  // Alturas da tela em pixels: 'lvh' é a tela sem a barra de endereço do celular (não muda), 'svh' é com a barra.
+  const sonda = document.createElement('div');
+  sonda.style.cssText = 'position:fixed;top:0;left:0;width:0;visibility:hidden;pointer-events:none';
+  document.body.append(sonda);
+  const tela = (unidade: 'lvh' | 'svh') => { sonda.style.height = `100${unidade}`; return sonda.getBoundingClientRect().height || window.innerHeight; };
   const prender = () => {
+    // a lâmina tem a altura cheia (lvh); o conteúdo precisa caber na altura com a barra (svh). A diferença é a sobra.
+    const cheia = tela('lvh'), sobra = Math.max(0, cheia - tela('svh'));
     miolos.forEach((m, i) => {
       // (as curvas decorativas da faixa preta são SVG soltos na lâmina: não entram no ajuste de tamanho)
       const filhos = ([...m.children] as HTMLElement[]).filter((f) => !(f instanceof SVGElement));
       filhos.forEach((f) => { f.style.zoom = ''; });
-      const cabe = window.innerHeight - (i === 0 && main ? main.offsetTop : 0), h = alt(m);
-      if (h > cabe + 1) { const z = Math.max(0.8, Math.floor(((cabe - 2) / h) * 1000) / 1000); filhos.forEach((f) => { f.style.zoom = z.toFixed(3); }); }
+      // altura natural do conteúdo (sem o mínimo de uma tela), já contando a sobra de baixo
+      m.style.minHeight = '0px';
+      const h = alt(m);
+      m.style.minHeight = '';
+      const cabe = cheia - (i === 0 && main ? main.offsetTop : 0);
+      if (h > cabe + 1) {
+        const z = Math.max(0.8, Math.floor(((cabe - 2 - sobra) / Math.max(1, h - sobra)) * 1000) / 1000);
+        filhos.forEach((f) => { f.style.zoom = z.toFixed(3); });
+      }
     });
     // altura da faixa preta dos números, para a rampa da página seguinte começar exatamente na mesma altura
     const faixa = miolos[0]?.querySelector<HTMLElement>('section[aria-label]');
     if (faixa) document.documentElement.style.setProperty('--faixa', `${alt(faixa).toFixed(1)}px`);
-    laminas.forEach((s) => { s.style.top = `${Math.min(0, window.innerHeight - alt(s))}px`; });
+    laminas.forEach((s) => { s.style.top = `${Math.min(0, cheia - alt(s))}px`; });
     reancorar = true;
   };
   prender();

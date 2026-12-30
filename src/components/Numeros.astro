@@ -6,10 +6,10 @@ import { NUMEROS } from '../config';
     {/* a faixa começa a cair ainda nesta página: este recorte, da cor do fundo, tira o canto de cima à direita em curva.
         A outra metade da curva é a rampa da página seguinte (ver index.astro e global.css). */}
     <svg class="recorte" viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true"><path class="so-d" d="M0,0 C50,0 75,25 100,50 L100,-2 L0,-2 Z" /><path class="so-m" d="M0,0 C40,0 62,70 100,88 L100,-2 L0,-2 Z" /></svg>
-    <div class="wrap">
+    <div class="wrap pb-[calc(100lvh-100svh)]">
       <dl class="grid divide-y divide-white/10 sm:grid-cols-3 sm:divide-x sm:divide-y-0">
         {NUMEROS.map((n, i) => (
-          <div class="rv flex flex-col-reverse justify-end gap-2 py-6 sm:px-8 sm:py-[clamp(1.25rem,4svh,3rem)] sm:first:pl-0 sm:last:pr-0" style={`--d:${i * 0.08}s`}>
+          <div class="rv flex flex-col-reverse justify-end gap-1 py-3.5 sm:gap-2 sm:px-8 sm:py-[clamp(1.25rem,4svh,3rem)] sm:first:pl-0 sm:last:pr-0" style={`--d:${i * 0.08}s`}>
             <dt class="max-w-[22ch] text-sm leading-snug text-white/60">{n.rotulo}</dt>
             <dd data-conta class="text-white font-display whitespace-nowrap text-[clamp(1.75rem,3.3vw,3rem)] font-medium leading-none tracking-[-0.035em] tabular-nums">{n.valor}</dd>
           </div>
