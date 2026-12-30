@@ -38,8 +38,11 @@ import { WHATSAPP, ACESSO_CLIENTES } from '../config';
       // meio pixel acima da base: assim o traço de 1 px cai inteiro numa linha de pixels e fica nítido, como a borda de antes
       const H = topo.offsetHeight - 0.5, W = topo.offsetWidth;
       // uma curva só, sem trecho reto: sai da base na borda esquerda já subindo de leve, passa por baixo da logo e
-      // sobe até o topo depois dela (a folga de 31 px garante que a curva não encoste nas letras)
-      const x1 = marca.getBoundingClientRect().right + 31, larg = Math.max(64, Math.min(130, W * 0.1)), x2 = x1 + larg;
+      // sobe até o topo depois dela. O ponto x1 é calculado para a curva ainda estar baixa (a 3/4 da altura) logo
+      // depois da última letra, qualquer que seja a distância da logo até a borda — senão, em telas largas, ela
+      // cruzava as letras.
+      const larg = Math.max(64, Math.min(130, W * 0.1));
+      const x1 = (marca.getBoundingClientRect().right + 8 - 0.131 * larg) / 0.694, x2 = x1 + larg;
       const linha = `M0,${H} C${x1},${H} ${x1 + larg * 0.45},0.5 ${x2},0.5`;
       caminhos.forEach((c) => c.setAttribute('d', `${linha} L${W},0.5`));
       // o fundo fosco ocupa só o que fica acima da linha
