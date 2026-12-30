@@ -16,7 +16,7 @@ import { ENTREGAS } from '../config';
     {ENTREGAS.map((e, i) => (
       <li class="rv linha pt-4 md:pt-6" style={`--d:${i * 0.1}s;--x:${(i - 1) * 44}px`}>
         <h3 class="text-xl font-semibold tracking-[-0.02em] md:text-2xl">{e.titulo}</h3>
-        <p class="mt-2 leading-relaxed text-mute md:mt-3">{e.texto}</p>
+        <p class="mt-2 pl-5 leading-relaxed text-mute md:mt-3 md:pl-0">{e.texto}</p>
       </li>
     ))}
   </ol>

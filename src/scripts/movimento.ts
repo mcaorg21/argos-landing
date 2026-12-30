@@ -311,21 +311,47 @@ if (calmo) {
   window.addEventListener('touchstart', () => { tocando = true; clearTimeout(espera); }, { passive: true });
   // No celular, deslizar o dedo para os lados também troca de página: a página acompanha o dedo e, ao soltar, o
   // encaixe termina o movimento. Vale na página inteira, inclusive sobre os cartões 3D (que trocam só por toque).
+  // Um gesto, uma página: no celular, um deslize rápido na vertical não pode sair rolando por várias páginas com o
+  // embalo. Nas divisas entre páginas a rolagem nativa é barrada e o gesto só dispara a troca para a página vizinha.
   let tx0 = 0, ty0 = 0, sy0 = 0, lateral = 0; // lateral: 0 indefinido, 1 arrasto lateral, -1 vertical
+  let disparou = false, paginaDoToque = 0, ultimoToque = 0;
   window.addEventListener('touchstart', (ev) => {
     tx0 = ev.touches[0].clientX; ty0 = ev.touches[0].clientY; sy0 = window.scrollY;
     lateral = animando ? -1 : 0;
+    disparou = false; paginaDoToque = Math.max(0, pagina); ultimoToque = performance.now();
   }, { passive: true });
   window.addEventListener('touchmove', (ev) => {
     const dx = ev.touches[0].clientX - tx0, dy = ev.touches[0].clientY - ty0;
+    ultimoToque = performance.now();
+    if (animando) { if (ev.cancelable) ev.preventDefault(); return; }
     if (lateral === 0) {
-      if (Math.abs(dx) > 10 && Math.abs(dx) > Math.abs(dy) * 1.2) { lateral = 1; sy0 = window.scrollY; tx0 = ev.touches[0].clientX; return; }
-      if (Math.abs(dy) > 10) lateral = -1;
+      if (Math.abs(dx) > 10 && Math.abs(dx) > Math.abs(dy) * 1.2) { lateral = 1; sy0 = window.scrollY; tx0 = ev.touches[0].clientX; }
+      else if (Math.abs(dy) > 10) lateral = -1;
     }
-    if (lateral !== 1) return;
-    // dedo para a esquerda = avançar: cada pixel do dedo move a página um pixel para o lado
-    const max = document.documentElement.scrollHeight - window.innerHeight;
-    window.scrollTo({ top: Math.max(0, Math.min(max, sy0 - dx * (folgaAtual / window.innerWidth))), behavior: 'instant' });
+    if (lateral === 1) {
+      // dedo para a esquerda = avançar: cada pixel do dedo move a página um pixel para o lado
+      if (ev.cancelable) ev.preventDefault();
+      const max = document.documentElement.scrollHeight - window.innerHeight;
+      window.scrollTo({ top: Math.max(0, Math.min(max, sy0 - dx * (folgaAtual / window.innerWidth))), behavior: 'instant' });
+      return;
+    }
+    // vertical (ou ainda indefinido): dedo para cima = descer. Se nesse sentido há uma troca de página, a rolagem do
+    // navegador é barrada desde o primeiro movimento e, passado um pequeno limiar, a página vizinha vem inteira.
+    if (!dy) return;
+    const destino = vizinha(dy < 0 ? 1 : -1);
+    if (destino === null) return; // dentro de uma página mais alta que a tela, ou no rodapé: rolagem normal
+    if (ev.cancelable) ev.preventDefault();
+    if (!disparou && lateral === -1 && Math.abs(dy) > 22) { disparou = true; irPara(destino); }
+  }, { passive: false });
+  // Rede de segurança para o embalo: se a rolagem nativa (numa página alta, ou vinda do rodapé) passar da página
+  // vizinha àquela em que o dedo começou, ela é contida ali.
+  window.addEventListener('scroll', () => {
+    if (animando || performance.now() - ultimoToque > 3000 || lateral === 1) return;
+    const ultima = laminas.length - 1, p = paginaDoToque, y = window.scrollY;
+    const maximo = p >= ultima ? Infinity : inicios[p + 1] + folgaAtual;
+    const minimo = p <= 1 ? 0 : inicios[p - 1] + folgaAtual;
+    if (y > maximo + 2) window.scrollTo({ top: maximo, behavior: 'instant' });
+    else if (y < minimo - 2) window.scrollTo({ top: minimo, behavior: 'instant' });
   }, { passive: true });
   window.addEventListener('touchend', () => { tocando = false; agendar(); }, { passive: true });
   window.addEventListener('scroll', aoRolar, { passive: true });
