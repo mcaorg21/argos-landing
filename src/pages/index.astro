@@ -1,0 +1,39 @@
+---
+import Base from '../layouts/Base.astro';
+import Topo from '../components/Topo.astro';
+import Grafo from '../components/Grafo.astro';
+import Hero from '../components/Hero.astro';
+import Numeros from '../components/Numeros.astro';
+import Entregas from '../components/Entregas.astro';
+import ComoFunciona from '../components/ComoFunciona.astro';
+import ParaQuem from '../components/ParaQuem.astro';
+import Chamada from '../components/Chamada.astro';
+import Rodape from '../components/Rodape.astro';
+---
+<Base>
+  <Grafo />
+  <Topo />
+  <main id="conteudo">
+    <!-- TESTE: rolagem horizontal. Cada bloco é uma lâmina presa na tela pelo próprio navegador (position: sticky);
+         o script só cuida do deslize lateral na troca. -->
+    <div data-slide><div class="lamina"><Hero /><Numeros /></div></div>
+    <div data-slide><div class="lamina">
+      <Entregas />
+      {/* a faixa preta dos números continua nesta página como uma rampa em curva, que desce e some */}
+      <svg class="rampa" viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true"><path class="so-d" d="M0,50 C25,75 50,100 100,100 L0,100 Z" /><path class="so-m" d="M0,0 C20.5,74 55,100 100,100 L0,100 Z" /></svg>
+    </div></div>
+    <div data-slide><div class="lamina">
+      <ComoFunciona />
+      {/* a faixa volta a subir, de leve, no canto de baixo à direita */}
+      <svg class="onda onda-sobe" viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true"><path d="M0,100 C50,100 50,0 100,0 L100,100 Z" /></svg>
+    </div></div>
+    <div data-slide><div class="lamina">
+      <ParaQuem />
+      {/* continua na base, sobe de leve e, numa curva só, aberta, varre até o canto de cima à direita para emendar
+          com a página preta. As medidas são em % da página (a divisa com "Como funciona" fica a 8% da altura). */}
+      <svg class="onda onda-final" viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true"><path class="so-d" d="M0,92 C40,92 62,90 76,80 C90,70 97,40 100,0 L100,100 L0,100 Z" /><path class="so-m" d="M0,92 C45,92 70,91 84,86 C95,82 99,60 100,0 L100,100 L0,100 Z" /></svg>
+    </div></div>
+    <div data-slide><div class="lamina escura"><Chamada /></div></div>
+  </main>
+  <Rodape />
+</Base>

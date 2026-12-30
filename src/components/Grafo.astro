@@ -1,0 +1,362 @@
+---
+// Grafo de nós do hero: o mesmo desenho da tela de entrada do Argos, em versão clara. É só ambiente, não representa dados.
+// Fica fixo atrás da página: ao rolar, a câmera se aproxima de um nó (o "alvo") e o leva até a área vazia ao lado do
+// título de "O que o Argos entrega" (#alvo-chegada). Lá o resto do grafo some e o alvo fica pousado, à vista, e sobe
+// junto com a seção. Na descida até "Como funciona" (#alvo-linha) a câmera se afasta, o grafo gira e a ligação entre
+// o alvo e um segundo nó se traça em destaque, reta e na horizontal.
+---
+<canvas id="grafo" aria-hidden="true" class="pointer-events-none fixed inset-0 z-30 h-full w-full mix-blend-multiply"></canvas>
+<!-- o mesmo grafo em traço claro, para a página escura: com mistura "screen" ele só aparece sobre fundo escuro, assim
+     como o de cima (multiply) só aparece sobre fundo claro. Juntos, o grafo atravessa a divisa entre as duas páginas. -->
+<canvas id="grafo-claro" aria-hidden="true" style="--m:1" class="pointer-events-none fixed inset-0 z-30 h-full w-full mix-blend-screen"></canvas>
+<style>
+  /* some para a esquerda e para a base, para o texto do hero ficar limpo; --m (0 a 1) desfaz a máscara conforme a
+     câmera se aproxima, para o alvo poder chegar ao lado esquerdo */
+  canvas { mask-image: linear-gradient(90deg, rgba(0, 0, 0, var(--m, 0)) 0%, #000 55%), linear-gradient(180deg, #000 70%, rgba(0, 0, 0, var(--m, 0)) 100%); mask-composite: intersect; -webkit-mask-composite: source-in; }
+  @media (max-width: 767px) { canvas { mask-image: linear-gradient(180deg, #000 0%, rgba(0, 0, 0, var(--m, 0)) 62%); } }
+</style>
+<script>
+  interface No { x: number; y: number; vx: number; vy: number; grau: number; verde: boolean; fase: number }
+
+  const cv = document.getElementById('grafo') as HTMLCanvasElement | null;
+  const g = cv?.getContext('2d');
+  const cv2 = document.getElementById('grafo-claro') as HTMLCanvasElement | null;
+  const g2 = cv2?.getContext('2d');
+  if (cv && g) {
+    const parado = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+    // TESTE: grafo em malha — alguns grupos densos, com muitas ligações curvas dentro de cada grupo e poucas entre
+    // grupos, e nós maiores com brilho. A ideia é passar agrupamento e organização.
+    const N = window.innerWidth < 768 ? 70 : 140;
+    const GRUPOS = window.innerWidth < 768 ? 3 : 5;
+    const nos: No[] = [];
+    const arestas: [number, number][] = [];
+    const viz: number[][] = [];
+    const grupo: number[] = [];
+    // centros dos grupos em volta do meio, com tamanhos desiguais
+    const pesos = Array.from({ length: GRUPOS }, () => 0.6 + Math.random() * 0.9), soma = pesos.reduce((x, y) => x + y, 0);
+    const giro0 = Math.random() * 6.28;
+    const centros = pesos.map((w, j) => {
+      const a = giro0 + (j / GRUPOS) * 6.28 + (Math.random() - 0.5) * 0.5, d = GRUPOS < 4 ? 0.42 : 0.5 + (Math.random() - 0.5) * 0.14;
+      return { x: Math.cos(a) * d, y: Math.sin(a) * d, r: 0.46 * Math.sqrt(w / soma) + 0.08 };
+    });
+    for (let i = 0; i < N; i++) {
+      let sorteio = Math.random() * soma, j = 0;
+      while (j < GRUPOS - 1 && sorteio > pesos[j]) { sorteio -= pesos[j]; j++; }
+      const c = centros[j], a = Math.random() * 6.28, r = Math.sqrt(Math.random()) * c.r;
+      nos.push({ x: c.x + Math.cos(a) * r, y: c.y + Math.sin(a) * r, vx: 0, vy: 0, grau: 0, verde: Math.random() < 0.3, fase: Math.random() * 6.28 });
+      viz.push([]); grupo.push(j);
+    }
+    const ligar = (a: number, b: number) => {
+      if (a === b || viz[a].includes(b)) return;
+      arestas.push([a, b]); viz[a].push(b); viz[b].push(a); nos[a].grau++; nos[b].grau++;
+    };
+    const membros = centros.map((_, j) => nos.map((_, i) => i).filter((i) => grupo[i] === j));
+    for (let i = 0; i < N; i++) {
+      const meus = membros[grupo[i]];
+      for (let v = 0; v < 3; v++) ligar(i, meus[Math.floor(Math.random() * meus.length)]);
+      if (Math.random() < 0.1) ligar(i, Math.floor(Math.random() * N)); // ponte para outro grupo
+    }
+
+    // os nós se afastam uns dos outros e cada um é puxado para o centro do seu grupo
+    const passo = (calor: number) => {
+      for (let i = 0; i < N; i++) {
+        const a = nos[i];
+        for (let k = i + 1; k < N; k++) {
+          const b = nos[k]; let dx = a.x - b.x, dy = a.y - b.y; const d2 = dx * dx + dy * dy + 0.0004;
+          if (d2 > 0.3) continue;
+          const f = 0.00011 / d2; dx *= f; dy *= f; a.vx += dx; a.vy += dy; b.vx -= dx; b.vy -= dy;
+        }
+        const c = centros[grupo[i]];
+        a.vx += (c.x - a.x) * 0.0032; a.vy += (c.y - a.y) * 0.0032;
+      }
+      for (const n of nos) { n.vx *= 0.86; n.vy *= 0.86; n.x += n.vx * calor; n.y += n.vy * calor; }
+    };
+    for (let i = 0; i < 260; i++) passo(1); // já nasce acomodado
+    const escala = 1 / Math.max(0.5, ...nos.map((n) => Math.hypot(n.x, n.y)));
+
+    // Sinapses: pulsos que passeiam pelo grafo, de nó em nó pelas ligações. Ao chegar, o nó acende e o pulso segue
+    // para um vizinho (às vezes se divide em dois). Depois de alguns saltos ele some e outro nasce num núcleo.
+    interface Pulso { de: number; para: number; t: number; vel: number; saltos: number }
+    const MAX_PULSOS = window.innerWidth < 768 ? 2 : 3;
+    const brilho = new Float32Array(N);
+    const pulsos: Pulso[] = [];
+    const sortear = <T,>(lista: T[]) => lista[Math.floor(Math.random() * lista.length)];
+    const nascer = () => {
+      const de = Math.floor(Math.random() * N);
+      if (!viz[de].length) return;
+      brilho[de] = 1;
+      pulsos.push({ de, para: sortear(viz[de]), t: 0, vel: 0.38 + Math.random() * 0.3, saltos: 5 + Math.floor(Math.random() * 8) });
+    };
+    const pulsar = (dt: number) => {
+      for (let i = 0; i < N; i++) brilho[i] = Math.max(0, brilho[i] - dt * 0.8);
+      for (let i = pulsos.length - 1; i >= 0; i--) {
+        const p = pulsos[i];
+        p.t += p.vel * dt;
+        if (p.t < 1) continue;
+        brilho[p.para] = 1;
+        // numa ponta sem saída, o pulso volta por onde veio
+        let saidas = viz[p.para].filter((v) => v !== p.de);
+        if (!saidas.length) saidas = [p.de];
+        if (--p.saltos <= 0) { pulsos.splice(i, 1); continue; }
+        const chegou = p.para;
+        if (saidas.length > 1 && pulsos.length < MAX_PULSOS && Math.random() < 0.12) {
+          pulsos.push({ de: chegou, para: sortear(saidas), t: 0, vel: p.vel * (0.8 + Math.random() * 0.4), saltos: Math.ceil(p.saltos / 2) });
+        }
+        p.de = chegou; p.para = sortear(saidas); p.t = 0;
+      }
+      if (pulsos.length < MAX_PULSOS && Math.random() < dt * 0.5) nascer();
+    };
+
+    let W = 0, H = 0, raf = 0, visivel = true, antes = 0;
+    // aproximação ao rolar: prog vai de 0 (topo) a 1 (chegada em "O que o Argos entrega"); o alvo é o nó mais ligado
+    // prog2 vai de 0 (pousado em "O que o Argos entrega") a 1 (chegada em "Como funciona")
+    let prog = 0, prog2 = 0, claroLimpo = true, aprox = 0;
+    const alvo = nos.reduce((m, n, i) => (n.grau > nos[m].grau ? i : m), 0);
+    // segundo ponto da linha em destaque: o outro nó mais ligado
+    // (um vizinho próximo do alvo: quanto mais perto, mais a câmera fica aproximada na página "Como funciona")
+    const perto = (i: number) => Math.hypot(nos[i].x - nos[alvo].x, nos[i].y - nos[alvo].y);
+    const candidatos = viz[alvo].length ? viz[alvo] : nos.map((_, i) => i).filter((i) => i !== alvo);
+    const segundo = candidatos.reduce((m, i) => (perto(i) < perto(m) ? i : m), candidatos[0]);
+    const limitar = (x: number) => Math.max(0, Math.min(1, x));
+    const suave = (x: number) => x * x * (3 - 2 * x);
+    const medir = () => {
+      const D = Math.min(window.devicePixelRatio || 1, 2);
+      W = cv.clientWidth; H = cv.clientHeight; cv.width = W * D; cv.height = H * D; g.setTransform(D, 0, 0, D, 0, 0);
+      if (cv2 && g2) { cv2.width = W * D; cv2.height = H * D; g2.setTransform(D, 0, 0, D, 0, 0); }
+    };
+    // o grafo fica por cima das páginas, então é recortado onde há botão: nada passa na frente de um botão
+    const botoes = [...document.querySelectorAll<HTMLElement>('.btn')];
+    const furar = (ctx: CanvasRenderingContext2D) => {
+      ctx.globalCompositeOperation = 'destination-out';
+      ctx.fillStyle = '#000';
+      for (const b of botoes) {
+        const r = b.getBoundingClientRect();
+        if (r.bottom < 0 || r.top > H || r.right < 0 || r.left > W) continue;
+        ctx.beginPath();
+        if (ctx.roundRect) ctx.roundRect(r.left - 3, r.top - 3, r.width + 6, r.height + 6, r.height); else ctx.rect(r.left - 3, r.top - 3, r.width + 6, r.height + 6);
+        ctx.fill();
+      }
+      ctx.globalCompositeOperation = 'source-over';
+    };
+    const desenhar = () => {
+      g.clearRect(0, 0, W, H);
+      const mob = W < 768;
+      const R = mob ? W * 0.6 : Math.min(W * 0.33, H * 0.5), cx = mob ? W * 0.62 : W * 0.74, cy = mob ? H * 0.24 : H * 0.5, t = performance.now() / 1000;
+      const bx = (n: No) => cx + (n.x * escala + Math.sin(t * 0.35 + n.fase) * 0.006) * R;
+      const by = (n: No) => cy + (n.y * escala + Math.cos(t * 0.3 + n.fase) * 0.006) * R;
+      // câmera: amplia em torno do alvo e o leva para o foco da tela
+      const e = parado ? 0 : suave(prog), e2 = parado ? 0 : suave(prog2);
+      const ax = bx(nos[alvo]), ay = by(nos[alvo]);
+      const cr = chegada?.getBoundingClientRect(), lr = linha?.getBoundingClientRect();
+      // 1ª parada: o alvo no centro da área vazia de "O que o Argos entrega"
+      const dx = cr ? cr.left + cr.width / 2 : W * 0.6, dy = cr ? cr.top + cr.height / 2 : H * 0.52;
+      // 2ª parada: o alvo na ponta esquerda da linha de "Como funciona"; a ligação até o segundo nó ocupa a largura dela
+      const sx = bx(nos[segundo]) - ax, sy = by(nos[segundo]) - ay, dist = Math.hypot(sx, sy) || 1;
+      const lx = lr ? lr.left + 10 : dx, ly = lr ? lr.top + lr.height / 2 : dy;
+      const zFim = lr ? Math.max(2.2, Math.min(5, (lr.width - 20) / dist)) : 2.2;
+      // 3ª etapa (página "Para quem"): a câmera se afasta, o giro se desfaz e o grafo aparece inteiro, sem foco
+      const e3 = parado ? 0 : suave(limitar((window as unknown as { __laminas?: number[] }).__laminas?.[3] ?? 0));
+      // na página de contato a câmera se aproxima sem parar, bem devagar (cerca de 1% por segundo, até +150%);
+      // ao sair dela, volta ao enquadramento normal
+      const noContato = !parado && ((window as unknown as { __laminas?: number[] }).__laminas?.[4] ?? 0) >= 0.999;
+      aprox = noContato ? Math.min(1.5, aprox + 0.00018) : aprox * 0.93;
+      const zTodo = (mob ? 0.95 : 1.2) * (1 + aprox * 0.3); // o conjunto se aproxima pouco; a imersão vem dos nós "de frente"
+      const z1 = 1 + e * 3.6, z12 = z1 + (zFim - z1) * e2, z = z12 + (zTodo - z12) * e3, esc = Math.max(0.75, 1 + (z - 1) * 0.32);
+      // o grafo gira em torno do alvo até a ligação ficar na horizontal
+      const giro = -Math.atan2(sy, sx) * e2 * (1 - e3), cg = Math.cos(giro), sg = Math.sin(giro);
+      const fx12 = ax + (dx - ax) * e + (lx - dx) * e2, fy12 = ay + (dy - ay) * e + (ly - dy) * e2;
+      // no fim da 3ª etapa o centro do grafo fica na divisa com a página seguinte (a borda direita da tela): metade
+      // aparece em "Para quem" e a outra metade na página de contato. Na troca, ele anda junto com a divisa.
+      const p4 = parado ? 0 : limitar((window as unknown as { __laminas?: number[] }).__laminas?.[4] ?? 0);
+      const fx = fx12 + (W + (ax - cx) * zTodo - fx12) * e3 - p4 * W, fy = fy12 + (H / 2 + (ay - cy) * zTodo - fy12) * e3;
+      // o grafo é translúcido; na reta final ele esmaece (sem sumir) e o alvo fica cada vez mais nítido.
+      // Na 2ª parada a parte cinza fica ainda mais leve, para a linha em destaque sobressair.
+      // saida: tudo se apaga aos poucos quando o ponto de chegada vai saindo da tela por cima.
+      const fim = lr ?? cr;
+      const lp = (window as unknown as { __laminas?: number[] }).__laminas;
+      if (lp) { prog = lp[1] ?? prog; prog2 = lp[2] ?? prog2; }
+      const fundo = document.querySelector('main')?.getBoundingClientRect().bottom ?? H;
+      // com a página em lâminas o grafo segue até a última (a escura) e só se apaga quando o rodapé sobe
+      const saida = lp ? suave(limitar((fundo - H * 0.55) / (H * 0.45))) : fim ? suave(limitar((fim.bottom + 200) / 320)) : 1;
+      const base = mob ? 0.4 : 0.55, resto = saida * base * (parado ? 1 : (1 - 0.55 * suave(limitar((prog - 0.7) / 0.3)) - 0.14 * e2 + 0.22 * e3));
+      g.globalAlpha = resto;
+      const X = (n: No) => fx + ((bx(n) - ax) * cg - (by(n) - ay) * sg) * z;
+      const Y = (n: No) => fy + ((bx(n) - ax) * sg + (by(n) - ay) * cg) * z;
+      // posições na tela, calculadas uma vez por quadro
+      // Imersão na página de contato: cada nó tem uma profundidade. A maioria fica quase parada, ao fundo; cerca de
+      // um terço está "à frente" e vem em direção à tela, afastando-se do centro do grafo cada vez mais rápido.
+      const GX = fx + ((cx - ax) * cg - (cy - ay) * sg) * z, GY = fy + ((cx - ax) * sg + (cy - ay) * cg) * z;
+      const frente = (n: No) => { const u = n.fase / 6.28; return u < 0.68 ? 0.12 : 0.7 + ((u - 0.68) / 0.32) * 3.2; };
+      const P = nos.map((n) => {
+        const x = X(n), y = Y(n);
+        if (aprox < 0.0005) return [x, y] as [number, number];
+        const s = 1 + aprox * frente(n);
+        return [GX + (x - GX) * s, GY + (y - GY) * s] as [number, number];
+      });
+      // cada ligação é um arco: o ponto de controle sai do meio, para um lado e com uma curvatura fixos da ligação
+      const curva = (i: number, k: number) => {
+        const lo = Math.min(i, k), hi = Math.max(i, k), [x1, y1] = P[lo], [x2, y2] = P[hi];
+        const s = ((lo * 7 + hi * 13) % 2 ? 1 : -1) * (0.14 + ((lo + hi) % 5) * 0.04);
+        return [x1, y1, (x1 + x2) / 2 - (y2 - y1) * s, (y1 + y2) / 2 + (x2 - x1) * s, x2, y2];
+      };
+      // ponto do arco a uma fração u do caminho de i até k
+      const noArco = (i: number, k: number, u: number) => {
+        const c = curva(i, k), v = i < k ? u : 1 - u, w = 1 - v;
+        return [w * w * c[0] + 2 * w * v * c[2] + v * v * c[4], w * w * c[1] + 2 * w * v * c[3] + v * v * c[5]];
+      };
+      const tracar = (ctx: CanvasRenderingContext2D) => {
+        ctx.beginPath();
+        for (const [i, k] of arestas) { const c = curva(i, k); ctx.moveTo(c[0], c[1]); ctx.quadraticCurveTo(c[2], c[3], c[4], c[5]); }
+        ctx.stroke();
+      };
+      // quem vem para a frente também cresce um pouco
+      const raioDe = (n: No) => (1.5 + (n.fase / 6.28) * 1.5) * esc * Math.min(2.4, 1 + aprox * frente(n) * 0.35);
+      g.lineWidth = 0.8;
+      g.strokeStyle = 'rgba(11,15,12,.075)';
+      tracar(g);
+      // nós: pontos com um halo suave; os verdes brilham mais
+      for (let i = 0; i < N; i++) {
+        const n = nos[i], [x, y] = P[i], raio = raioDe(n);
+        g.fillStyle = n.verde ? 'rgba(108,176,128,.16)' : 'rgba(11,15,12,.07)';
+        g.beginPath(); g.arc(x, y, raio * (n.verde ? 3 : 2.4), 0, 7); g.fill();
+        g.fillStyle = n.verde ? '#6fae84' : 'rgba(11,15,12,.45)';
+        g.beginPath(); g.arc(x, y, raio, 0, 7); g.fill();
+      }
+      // nós por onde um pulso acabou de passar: halo verde que se apaga
+      for (let i = 0; i < N; i++) {
+        const b = brilho[i];
+        if (b <= 0) continue;
+        const raio = raioDe(nos[i]), [x, y] = P[i];
+        g.fillStyle = `rgba(98,232,98,${0.3 * b})`;
+        g.beginPath(); g.arc(x, y, raio * (2.2 + (1 - b) * 2.2), 0, 7); g.fill();
+        g.fillStyle = `rgba(34,168,74,${b})`;
+        g.beginPath(); g.arc(x, y, raio, 0, 7); g.fill();
+      }
+      // o alvo: fica verde e ganha anéis de mira conforme a câmera chega
+      if (e > 0.01) {
+        const n = nos[alvo], x = X(n), y = Y(n);
+        g.globalAlpha = saida * (base + (1 - base) * e) * (1 - e3); // o alvo e a linha se apagam quando o foco se desfaz
+        const r0 = 2.6 * esc;
+        g.fillStyle = `rgba(98,232,98,${0.28 * e})`; g.beginPath(); g.arc(x, y, r0 * 2.6, 0, 7); g.fill();
+        g.fillStyle = `rgba(21,128,61,${e})`; g.beginPath(); g.arc(x, y, r0, 0, 7); g.fill();
+        g.lineWidth = 1;
+        // 2ª parada: a ligação até o segundo nó se traça, reta, e um ponto passa a correr por ela
+        if (e2 > 0.01) {
+          const s = nos[segundo], x2 = X(s), y2 = Y(s), traco = suave(limitar((prog2 - 0.3) / 0.7));
+          const tx = x + (x2 - x) * traco, ty = y + (y2 - y) * traco;
+          g.strokeStyle = '#15803d'; g.lineWidth = 1.5;
+          g.beginPath(); g.moveTo(x, y); g.lineTo(tx, ty); g.stroke();
+          if (traco >= 1) {
+            const rs = Math.max(3.5, 2.6 * esc);
+            g.fillStyle = 'rgba(98,232,98,.28)'; g.beginPath(); g.arc(x2, y2, rs * 2.6, 0, 7); g.fill();
+            g.fillStyle = '#15803d'; g.beginPath(); g.arc(x2, y2, rs, 0, 7); g.fill();
+            const vai = (t * 0.45) % 1, px = x + (x2 - x) * vai, py = y + (y2 - y) * vai;
+            g.fillStyle = 'rgba(98,232,98,.45)'; g.beginPath(); g.arc(px, py, 6, 0, 7); g.fill();
+            g.fillStyle = '#62e862'; g.beginPath(); g.arc(px, py, 2.6, 0, 7); g.fill();
+          }
+        }
+        // os anéis de mira se recolhem quando a câmera parte para a 2ª parada
+        const mira = e * (1 - e2);
+        for (const k of [1, 2]) {
+          g.strokeStyle = `rgba(21,128,61,${(0.55 / k) * mira})`;
+          g.beginPath(); g.arc(x, y, r0 + 20 * k * e + 6, 0, 7); g.stroke();
+        }
+        const onda = (t * 0.55) % 1;
+        g.strokeStyle = `rgba(34,168,74,${(1 - onda) * 0.6 * mira})`;
+        g.beginPath(); g.arc(x, y, r0 + 6 + onda * 60 * e, 0, 7); g.stroke();
+        g.globalAlpha = resto;
+      }
+      // pulsos: um rastro curto sobre a ligação e a ponta acesa
+      g.lineCap = 'round';
+      // o rastro acompanha o arco da ligação
+      const rastroDe = (ctx: CanvasRenderingContext2D, p: Pulso, cor: string, ponta: string) => {
+        const k = 1 - Math.pow(1 - Math.min(1, p.t), 2), k0 = Math.max(0, k - 0.35), ini = noArco(p.de, p.para, k0), fimP = noArco(p.de, p.para, k);
+        const rastro = ctx.createLinearGradient(ini[0], ini[1], fimP[0], fimP[1]);
+        rastro.addColorStop(0, `rgba(${cor},0)`); rastro.addColorStop(1, `rgba(${cor},.88)`);
+        ctx.strokeStyle = rastro; ctx.lineWidth = 1.6;
+        ctx.beginPath(); ctx.moveTo(ini[0], ini[1]);
+        for (let j = 1; j <= 6; j++) { const q = noArco(p.de, p.para, k0 + ((k - k0) * j) / 6); ctx.lineTo(q[0], q[1]); }
+        ctx.stroke();
+        ctx.fillStyle = `rgba(98,232,98,.35)`; ctx.beginPath(); ctx.arc(fimP[0], fimP[1], 5, 0, 7); ctx.fill();
+        ctx.fillStyle = ponta; ctx.beginPath(); ctx.arc(fimP[0], fimP[1], 2, 0, 7); ctx.fill();
+      };
+      for (const p of pulsos) rastroDe(g, p, '34,168,74', '#15803d');
+      g.globalAlpha = 1;
+      // os cartões de "Como funciona" ficam limpos: o grafo é apagado na faixa deles, com bordas suaves em cima e embaixo
+      const cartoes = palco?.getBoundingClientRect(), folha = palco?.closest('.lamina')?.getBoundingClientRect();
+      if (cartoes && folha && cartoes.bottom > 0 && cartoes.top < H && folha.right > 0 && folha.left < W) {
+        const y0 = cartoes.top - 70, y1 = cartoes.bottom + 50, borda = 60 / (y1 - y0);
+        const apaga = g.createLinearGradient(0, y0, 0, y1);
+        apaga.addColorStop(0, 'rgba(0,0,0,0)'); apaga.addColorStop(borda, 'rgba(0,0,0,1)');
+        apaga.addColorStop(1 - borda, 'rgba(0,0,0,1)'); apaga.addColorStop(1, 'rgba(0,0,0,0)');
+        g.globalCompositeOperation = 'destination-out';
+        g.fillStyle = apaga; g.fillRect(folha.left, y0, folha.width, y1 - y0);
+        g.globalCompositeOperation = 'source-over';
+      }
+      furar(g);
+      // versão clara, só enquanto a página escura está entrando ou na tela
+      if (g2) {
+        const escura = lp ? (lp[4] ?? 0) : 0;
+        if (escura > 0) {
+          claroLimpo = false;
+          g2.clearRect(0, 0, W, H);
+          g2.globalAlpha = saida * 0.75;
+          g2.lineWidth = 0.8; g2.strokeStyle = 'rgba(255,255,255,.13)';
+          tracar(g2);
+          for (let i = 0; i < N; i++) {
+            const n = nos[i], [x, y] = P[i], raio = raioDe(n), aceso = n.verde; // sem sinapses na página escura
+            g2.fillStyle = aceso ? 'rgba(120,200,145,.14)' : 'rgba(255,255,255,.07)';
+            g2.beginPath(); g2.arc(x, y, raio * (aceso ? 3 : 2.4), 0, 7); g2.fill();
+            g2.fillStyle = aceso ? '#7fc79a' : 'rgba(255,255,255,.6)';
+            g2.beginPath(); g2.arc(x, y, raio, 0, 7); g2.fill();
+          }
+          g2.globalAlpha = 1;
+          furar(g2);
+        } else if (!claroLimpo) { g2.clearRect(0, 0, W, H); claroLimpo = true; }
+      }
+    };
+    const quadro = (agora: number) => {
+      if (!visivel) { raf = 0; antes = 0; return; }
+      const dt = antes ? Math.min(0.05, (agora - antes) / 1000) : 0.016;
+      antes = agora;
+      passo(0.35); pulsar(dt); desenhar();
+      raf = requestAnimationFrame(quadro);
+    };
+
+    // rolagem: atualiza a aproximação e para de animar quando o ponto de chegada já saiu da tela por cima
+    const palco = document.querySelector<HTMLElement>('[data-fluxo]');
+    const chegada = document.getElementById('alvo-chegada');
+    const linha = document.getElementById('alvo-linha');
+    // posição no documento sem contar transformações (as lâminas deslizam, mas a conta da rolagem não pode oscilar)
+    const topo = (el: HTMLElement) => { let t = 0; for (let n: HTMLElement | null = el; n; n = n.offsetParent as HTMLElement | null) t += n.offsetTop; return t; };
+    const rolar = () => {
+      const r1 = chegada?.getBoundingClientRect(), r2 = linha?.getBoundingClientRect(), r = r2 ?? r1;
+      const fim = r1 ? topo(chegada!) - window.innerHeight * 0.55 : window.innerHeight;
+      const fim2 = r2 ? topo(linha!) - window.innerHeight * 0.5 : fim + 1;
+      prog = limitar(window.scrollY / Math.max(1, fim));
+      // No celular a seção "O que o Argos entrega" é longa: o grafo fica pousado nela, só acompanhando a rolagem, e a
+      // 2ª etapa (afastar, girar e traçar a linha) só começa quando "Como funciona" está para entrar na tela.
+      const proxima = document.getElementById('como-funciona');
+      const inicio2 = window.innerWidth < 768 && proxima ? Math.max(fim, topo(proxima) - window.innerHeight) : fim;
+      prog2 = limitar((window.scrollY - inicio2) / Math.max(1, fim2 - inicio2));
+      // com a página em lâminas (rolagem horizontal), as etapas do grafo seguem as trocas de lâmina
+      const lp = (window as unknown as { __laminas?: number[] }).__laminas;
+      if (lp) { prog = lp[1] ?? prog; prog2 = lp[2] ?? prog2; }
+      if (parado) {
+        // sem movimento não há aproximação: o grafo só se apaga ao sair do hero
+        cv.style.opacity = String(1 - suave(limitar((prog - 0.6) / 0.4)));
+        visivel = prog < 1;
+      } else {
+        cv.style.setProperty('--m', suave(prog).toFixed(3));
+        visivel = lp ? (document.querySelector('main')?.getBoundingClientRect().bottom ?? 1e4) > window.innerHeight * 0.5 : !r || r.bottom > -200;
+      }
+      cv.style.visibility = visivel ? '' : 'hidden';
+      if (cv2) cv2.style.visibility = visivel ? '' : 'hidden';
+      if (visivel && !raf && !parado) raf = requestAnimationFrame(quadro);
+    };
+
+    medir(); rolar(); desenhar();
+    window.addEventListener('resize', () => { medir(); rolar(); desenhar(); });
+    window.addEventListener('scroll', rolar, { passive: true });
+  }
+</script>

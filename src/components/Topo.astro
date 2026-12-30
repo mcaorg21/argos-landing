@@ -1,0 +1,53 @@
+---
+import { WHATSAPP, ACESSO_CLIENTES } from '../config';
+---
+{/* Cabeçalho em "aba": a linha de baixo passa sob a logo e depois sobe em curva até o topo da tela, deixando "Entrar"
+    e o botão do WhatsApp soltos sobre a página. Sem JavaScript ele fica como uma barra comum, com linha reta. */}
+<header id="topo" class="fixed inset-x-0 top-0 z-40 border-b border-line/70 bg-paper/80 backdrop-blur-md">
+  <div id="aba-fundo" class="pointer-events-none absolute inset-0 hidden bg-paper/85 backdrop-blur-md" aria-hidden="true"></div>
+  <svg id="aba-linha" class="pointer-events-none absolute inset-0 hidden h-full w-full overflow-visible" aria-hidden="true">
+    <path class="trilha" fill="none" stroke="var(--color-line)" stroke-opacity="0.7" stroke-width="1" />
+  </svg>
+  <div class="wrap relative flex h-16 items-center justify-between gap-4">
+    <a href="/" id="marca" class="flex items-baseline gap-3" aria-label="Argos, por Dias Costa Advogados">
+      <span class="font-display text-[0.9375rem] font-bold tracking-[0.24em]">ARGOS</span>
+      <span class="hidden text-xs text-mute sm:inline">por Dias Costa Advogados</span>
+    </a>
+    <nav class="flex items-center gap-5" aria-label="Principal">
+      <a href={ACESSO_CLIENTES} class="text-sm text-mute transition-colors hover:text-ink">Entrar</a>
+      <a href={WHATSAPP} target="_blank" rel="noopener" class="btn btn-sm">
+        <span class="sm:hidden">WhatsApp</span><span class="hidden sm:inline">Falar no WhatsApp</span>
+      </a>
+    </nav>
+  </div>
+</header>
+
+<script>
+  const topo = document.getElementById('topo');
+  const fundo = document.getElementById('aba-fundo');
+  const svg = document.getElementById('aba-linha');
+  const marca = document.getElementById('marca');
+  if (topo && fundo && svg && marca) {
+    // troca a barra comum pela aba
+    topo.classList.remove('border-b', 'border-line/70', 'bg-paper/80', 'backdrop-blur-md');
+    fundo.classList.remove('hidden'); svg.classList.remove('hidden');
+    // a área transparente do cabeçalho não segura cliques: só a logo e os links
+    topo.style.pointerEvents = 'none';
+    topo.querySelectorAll<HTMLElement>('a').forEach((a) => { a.style.pointerEvents = 'auto'; });
+    const caminhos = [...svg.querySelectorAll('path')];
+    const tracar = () => {
+      // meio pixel acima da base: assim o traço de 1 px cai inteiro numa linha de pixels e fica nítido, como a borda de antes
+      const H = topo.offsetHeight - 0.5, W = topo.offsetWidth;
+      // uma curva só, sem trecho reto: sai da base na borda esquerda já subindo de leve, passa por baixo da logo e
+      // sobe até o topo depois dela (a folga de 31 px garante que a curva não encoste nas letras)
+      const x1 = marca.getBoundingClientRect().right + 31, larg = Math.max(64, Math.min(130, W * 0.1)), x2 = x1 + larg;
+      const linha = `M0,${H} C${x1},${H} ${x1 + larg * 0.45},0.5 ${x2},0.5`;
+      caminhos.forEach((c) => c.setAttribute('d', `${linha} L${W},0.5`));
+      // o fundo fosco ocupa só o que fica acima da linha
+      fundo.style.clipPath = `path('${linha} L${x2},-2 L0,-2 Z')`;
+    };
+    tracar();
+    window.addEventListener('resize', tracar);
+    document.fonts?.ready.then(tracar);
+  }
+</script>
