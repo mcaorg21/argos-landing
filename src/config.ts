@@ -1,11 +1,15 @@
 // Tudo o que provavelmente muda sem mexer no layout: endereço, WhatsApp, textos-chave e números.
 
 export const SITE = {
-  // Domínio de publicação (URL canônica e Open Graph). Trocar quando o domínio for definido.
-  url: 'https://argos.diascosta.adv.br',
-  titulo: 'Argos · Inteligência no contencioso | Dias Costa Advogados',
+  // Domínio de publicação. PROVISÓRIO (candidato: argos.com.br). É o único lugar a trocar: a URL canônica, as prévias de
+  // compartilhamento, o sitemap, o robots.txt e os dados estruturados saem todos daqui.
+  url: 'https://argos.com.br',
+  nome: 'Argos',
+  // Título: até 60 caracteres. Descrição: até 155.
+  titulo: 'Argos | IA e estratégia no contencioso de massa · Dias Costa',
   descricao:
-    'Tecnologia e estratégia para decidir onde atuar. Decisões judiciais lidas por inteligência artificial e cruzadas com o conhecimento do Núcleo Estratégico do Dias Costa.',
+    'Jurimetria com inteligência artificial para jurídicos de empresas: quem decide, onde está o risco e onde atuar no contencioso de massa.',
+  escritorio: 'Dias Costa Advogados',
 };
 
 // Mesmo número do site institucional (diascosta.adv.br).

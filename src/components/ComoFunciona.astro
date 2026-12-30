@@ -1,7 +1,7 @@
 ---
 import Fluxo from './Fluxo.astro';
 ---
-<section id="como-funciona">
+<section id="como-funciona" aria-labelledby="titulo-como-funciona">
   <div class="wrap py-20 md:py-24">
     <div class="grid gap-6 md:grid-cols-12">
       <div class="md:col-span-4">
@@ -9,7 +9,7 @@ import Fluxo from './Fluxo.astro';
         {/* segunda parada do grafo: aqui ele encolhe e a ligação entre dois pontos fica em destaque, reta (ver Grafo.astro) */}
         <div id="alvo-linha" class="mt-8 h-12 w-full max-w-[18rem] md:mt-10" aria-hidden="true"></div>
       </div>
-      <h2 data-compor class="text-[clamp(1.75rem,3.6vw,2.75rem)] font-semibold leading-[1.08] tracking-[-0.03em] md:col-span-8">
+      <h2 id="titulo-como-funciona" data-compor class="text-[clamp(1.75rem,3.6vw,2.75rem)] font-semibold leading-[1.08] tracking-[-0.03em] md:col-span-8">
         Da publicação à decisão de onde atuar.
       </h2>
     </div>

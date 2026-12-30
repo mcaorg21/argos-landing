@@ -64,7 +64,7 @@
 /* blocos: sobem e, quando têm --x, vêm de lado para se juntar */
 /* os títulos entram pela lateral: o que sobra para fora da página não cria rolagem horizontal */
 main { overflow-x: clip; }
-/* TESTE (rolagem horizontal): as lâminas ficam presas na tela pelo navegador, sem script, para não haver tranco.
+/* Rolagem horizontal: as lâminas ficam presas na tela pelo navegador, sem script, para não haver tranco.
    - cada [data-slide] gruda quando o seu final chega à base da tela (o script informa a altura em `top`);
    - a seguinte começa uma tela acima (margem negativa) e tem uma tela de folga no fim: durante essa folga a .lamina
      fica presa no topo, e é aí que o script faz as duas andarem de lado. Depois ela rola normalmente. */
@@ -154,3 +154,9 @@ main { overflow-x: clip; }
 #topo.escuro #marca { color: #fff; }
 #topo.escuro #marca span + span { color: rgba(255, 255, 255, 0.6); }
 #topo.escuro nav a:first-child { color: rgba(255, 255, 255, 0.72); }
+
+/* ── Acessibilidade ── */
+/* o título de cada cartão do fluxo vira botão (posto pelo script) sem mudar de aparência */
+.titulo-botao { font: inherit; letter-spacing: inherit; color: inherit; text-align: left; cursor: pointer; }
+/* sobre fundo escuro o contorno de foco verde-escuro some: usa o verde claro */
+.lamina.escura :focus-visible, .bg-ink :focus-visible, #topo.escuro :focus-visible { outline-color: var(--color-leaf); }

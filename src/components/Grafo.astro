@@ -24,7 +24,7 @@
   const g2 = cv2?.getContext('2d');
   if (cv && g) {
     const parado = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
-    // TESTE: grafo em malha — alguns grupos densos, com muitas ligações curvas dentro de cada grupo e poucas entre
+    // Grafo em malha — alguns grupos densos, com muitas ligações curvas dentro de cada grupo e poucas entre
     // grupos, e nós maiores com brilho. A ideia é passar agrupamento e organização.
     const N = window.innerWidth < 768 ? 70 : 140;
     const GRUPOS = window.innerWidth < 768 ? 3 : 5;
@@ -71,7 +71,9 @@
       }
       for (const n of nos) { n.vx *= 0.86; n.vy *= 0.86; n.x += n.vx * calor; n.y += n.vy * calor; }
     };
-    for (let i = 0; i < 260; i++) passo(1); // já nasce acomodado
+    // Já nasce quase acomodado: os nós são sorteados dentro do próprio grupo, então poucas voltas bastam. O resto do
+    // ajuste acontece aos poucos, a cada quadro. (Muitas voltas aqui travavam o carregamento em celulares lentos.)
+    for (let i = 0; i < 60; i++) passo(1);
     const escala = 1 / Math.max(0.5, ...nos.map((n) => Math.hypot(n.x, n.y)));
 
     // Sinapses: pulsos que passeiam pelo grafo, de nó em nó pelas ligações. Ao chegar, o nó acende e o pulso segue
@@ -107,7 +109,7 @@
       if (pulsos.length < MAX_PULSOS && Math.random() < dt * 0.5) nascer();
     };
 
-    let W = 0, H = 0, raf = 0, visivel = true, antes = 0;
+    let W = 0, H = 0, raf = 0, visivel = true, antes = 0, quadros = 0;
     // aproximação ao rolar: prog vai de 0 (topo) a 1 (chegada em "O que o Argos entrega"); o alvo é o nó mais ligado
     // prog2 vai de 0 (pousado em "O que o Argos entrega") a 1 (chegada em "Como funciona")
     let prog = 0, prog2 = 0, claroLimpo = true, aprox = 0;
@@ -120,7 +122,8 @@
     const limitar = (x: number) => Math.max(0, Math.min(1, x));
     const suave = (x: number) => x * x * (3 - 2 * x);
     const medir = () => {
-      const D = Math.min(window.devicePixelRatio || 1, 2);
+      // no celular a tela tem muitos pixels por ponto; o grafo é um fundo suave e não precisa de toda essa definição
+      const D = Math.min(window.devicePixelRatio || 1, window.innerWidth < 768 ? 1.5 : 2);
       W = cv.clientWidth; H = cv.clientHeight; cv.width = W * D; cv.height = H * D; g.setTransform(D, 0, 0, D, 0, 0);
       if (cv2 && g2) { cv2.width = W * D; cv2.height = H * D; g2.setTransform(D, 0, 0, D, 0, 0); }
     };
@@ -319,7 +322,10 @@
       if (!visivel) { raf = 0; antes = 0; return; }
       const dt = antes ? Math.min(0.05, (agora - antes) / 1000) : 0.016;
       antes = agora;
-      passo(0.35); pulsar(dt); desenhar();
+      // o ajuste fino das posições roda só no começo, um quadro sim e outro não; depois o grafo já está acomodado e
+      // repetir a conta entre todos os pares a cada quadro só pesaria (o balanço leve dos nós não depende dela)
+      if (quadros < 240 && quadros++ % 2 === 0) passo(0.6);
+      pulsar(dt); desenhar();
       raf = requestAnimationFrame(quadro);
     };
 
@@ -355,7 +361,9 @@
       if (visivel && !raf && !parado) raf = requestAnimationFrame(quadro);
     };
 
-    medir(); rolar(); desenhar();
+    // o primeiro desenho espera o navegador ficar livre: o grafo é decorativo e não deve disputar o carregamento
+    const comecar = () => { medir(); rolar(); desenhar(); };
+    if ('requestIdleCallback' in window) requestIdleCallback(comecar, { timeout: 800 }); else setTimeout(comecar, 200);
     window.addEventListener('resize', () => { medir(); rolar(); desenhar(); });
     window.addEventListener('scroll', rolar, { passive: true });
   }

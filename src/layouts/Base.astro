@@ -2,28 +2,65 @@
 import '@fontsource-variable/montserrat';
 import '@fontsource-variable/inter';
 import '../styles/global.css';
-import { SITE } from '../config';
+// a fonte dos títulos é carregada antes de tudo: o título do topo é o maior elemento da primeira tela
+import fonteTitulos from '@fontsource-variable/montserrat/files/montserrat-latin-wght-normal.woff2?url';
+import { SITE, SITE_ESCRITORIO } from '../config';
+
+interface Props { titulo?: string; descricao?: string; indexar?: boolean }
+const { titulo = SITE.titulo, descricao = SITE.descricao, indexar = true } = Astro.props;
 
 const canonica = new URL(Astro.url.pathname, Astro.site).href;
+const raiz = new URL('/', Astro.site).href;
 const og = new URL('/og.png', Astro.site).href;
+
+// Dados estruturados: quem é o escritório, o que é o site e o que é o Argos. Sem notas, avaliações ou números.
+const dados = {
+  '@context': 'https://schema.org',
+  '@graph': [
+    { '@type': 'Organization', '@id': `${raiz}#escritorio`, name: SITE.escritorio, url: SITE_ESCRITORIO, sameAs: [SITE_ESCRITORIO] },
+    { '@type': 'WebSite', '@id': `${raiz}#site`, url: raiz, name: SITE.nome, description: SITE.descricao, inLanguage: 'pt-BR', publisher: { '@id': `${raiz}#escritorio` } },
+    {
+      '@type': 'Service', '@id': `${raiz}#argos`, name: SITE.nome, url: raiz, description: SITE.descricao,
+      serviceType: 'Inteligência de contencioso (jurimetria com inteligência artificial)',
+      provider: { '@id': `${raiz}#escritorio` },
+      areaServed: { '@type': 'Country', name: 'Brasil' },
+      audience: { '@type': 'BusinessAudience', audienceType: 'Departamentos jurídicos de empresas com contencioso de massa' },
+    },
+  ],
+};
 ---
 <!doctype html>
 <html lang="pt-BR">
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
-    <title>{SITE.titulo}</title>
-    <meta name="description" content={SITE.descricao} />
+    <title>{titulo}</title>
+    <meta name="description" content={descricao} />
+    <meta name="robots" content={indexar ? 'index, follow, max-image-preview:large' : 'noindex, follow'} />
+    <meta name="author" content={SITE.escritorio} />
+    <meta name="format-detection" content="telephone=no" />
     <link rel="canonical" href={canonica} />
+    <link rel="preload" href={fonteTitulos} as="font" type="font/woff2" crossorigin />
     <link rel="icon" href="/favicon.svg" type="image/svg+xml" />
+    <link rel="icon" href="/favicon-32.png" type="image/png" sizes="32x32" />
+    <link rel="apple-touch-icon" href="/apple-touch-icon.png" />
+    <link rel="manifest" href="/site.webmanifest" />
     <meta name="theme-color" content="#fafaf7" />
     <meta property="og:type" content="website" />
+    <meta property="og:site_name" content={SITE.nome} />
     <meta property="og:locale" content="pt_BR" />
-    <meta property="og:title" content={SITE.titulo} />
-    <meta property="og:description" content={SITE.descricao} />
+    <meta property="og:title" content={titulo} />
+    <meta property="og:description" content={descricao} />
     <meta property="og:url" content={canonica} />
     <meta property="og:image" content={og} />
+    <meta property="og:image:width" content="1200" />
+    <meta property="og:image:height" content="630" />
+    <meta property="og:image:alt" content="Argos: tecnologia e estratégia para decidir onde atuar" />
     <meta name="twitter:card" content="summary_large_image" />
+    <meta name="twitter:title" content={titulo} />
+    <meta name="twitter:description" content={descricao} />
+    <meta name="twitter:image" content={og} />
+    <script type="application/ld+json" is:inline set:html={JSON.stringify(dados)} />
     <script is:inline>document.documentElement.classList.add('js');</script>
   </head>
   <body>

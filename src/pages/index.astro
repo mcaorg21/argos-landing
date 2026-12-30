@@ -13,9 +13,9 @@ import Rodape from '../components/Rodape.astro';
 <Base>
   <Grafo />
   <Topo />
-  <main id="conteudo">
-    <!-- TESTE: rolagem horizontal. Cada bloco é uma lâmina presa na tela pelo próprio navegador (position: sticky);
-         o script só cuida do deslize lateral na troca. -->
+  <main id="conteudo" tabindex="-1">
+    {/* Rolagem horizontal: cada bloco é uma lâmina presa na tela pelo próprio navegador (position: sticky); o script só
+        cuida do deslize lateral na troca. */}
     <div data-slide><div class="lamina"><Hero /><Numeros /></div></div>
     <div data-slide><div class="lamina">
       <Entregas />

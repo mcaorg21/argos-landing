@@ -1,5 +1,7 @@
-// Movimento da página ao rolar: títulos que se compõem letra a letra, números que contam, linhas que se desenham,
-// leitura que acende palavra por palavra e o grafo do hero flutuando. Com "reduzir movimento", nada disso roda.
+// Movimento da página: títulos que se compõem letra a letra, números que contam, linhas que se desenham, leitura que
+// acende palavra por palavra e as páginas que trocam de lado. Com "reduzir movimento", nada disso roda.
+// Acessibilidade: todo texto animado tem uma versão inteira para leitor de tela, nenhuma página fica escondida da
+// navegação por teclado, e as teclas de rolagem trocam de página.
 
 const calmo = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
 const compor = [...document.querySelectorAll<HTMLElement>('[data-compor]')];
@@ -32,13 +34,26 @@ function dividir(el: HTMLElement, porLetra: boolean): HTMLElement[] {
   return unidades;
 }
 
+// Um texto partido em letras seria soletrado pelo leitor de tela. Aqui o texto inteiro fica disponível para ele, e a
+// parte animada (devolvida pela função) fica só para os olhos. Em títulos, o nome vem por aria-label; nos demais
+// elementos, por um trecho invisível, porque aria-label não vale em parágrafo.
+function paraLeitor(el: HTMLElement): HTMLElement {
+  const texto = (el.textContent ?? '').replace(/\s+/g, ' ').trim();
+  const visual = document.createElement('span');
+  visual.setAttribute('aria-hidden', 'true');
+  visual.append(...el.childNodes);
+  if (/^H[1-6]$/.test(el.tagName)) { el.setAttribute('aria-label', texto); el.append(visual); }
+  else { const lido = document.createElement('span'); lido.className = 'sr-only'; lido.textContent = texto; el.append(lido, visual); }
+  return visual;
+}
+
 if (calmo) {
   compor.forEach((el) => el.classList.add('pronto'));
   document.querySelectorAll('.rv').forEach((el) => el.classList.add('on'));
 } else {
   // 1. títulos: letra a letra
   for (const el of compor) {
-    dividir(el, true).forEach((l, i) => l.style.setProperty('--k', String(i)));
+    dividir(paraLeitor(el), true).forEach((l, i) => l.style.setProperty('--k', String(i)));
     el.classList.add('pronto');
   }
 
@@ -47,8 +62,10 @@ if (calmo) {
     const m = (el.textContent ?? '').trim().match(/^(\D*)(\d[\d.]*)(.*)$/);
     if (!m) return null;
     const alvo = Number(m[2].replace(/\./g, ''));
-    el.textContent = `${m[1]}0${m[3]}`;
-    return { el, antes: m[1], alvo, depois: m[3] };
+    // o valor verdadeiro continua no texto (para leitor de tela e buscadores); só a cópia visual conta a partir de zero
+    const visual = paraLeitor(el);
+    visual.textContent = `${m[1]}0${m[3]}`;
+    return { el, visual, antes: m[1], alvo, depois: m[3] };
   });
   const contar = (el: Element) => {
     const c = contadores.find((x) => x?.el === el);
@@ -56,7 +73,7 @@ if (calmo) {
     const t0 = performance.now(), DUR = c.alvo >= 10 ? 3200 : 1700; // números maiores (45, 70) contam mais devagar
     const quadro = (t: number) => {
       const k = Math.min(1, (t - t0) / DUR);
-      c.el.textContent = `${c.antes}${Math.round(c.alvo * (1 - Math.pow(1 - k, 4))).toLocaleString('pt-BR')}${c.depois}`;
+      c.visual.textContent = `${c.antes}${Math.round(c.alvo * (1 - Math.pow(1 - k, 4))).toLocaleString('pt-BR')}${c.depois}`;
       if (k < 1) requestAnimationFrame(quadro);
     };
     requestAnimationFrame(quadro);
@@ -75,11 +92,10 @@ if (calmo) {
 
   // 4. leitura: as palavras acendem conforme a rolagem; o destaque se pinta quando todas as palavras dele foram lidas
   const leituras = [...document.querySelectorAll<HTMLElement>('[data-ler]')].map((el) => ({
-    el, palavras: dividir(el, false), marcas: [...el.querySelectorAll<HTMLElement>('mark')],
+    el, palavras: dividir(paraLeitor(el), false), marcas: [...el.querySelectorAll<HTMLElement>('mark')],
   }));
 
   // 5. o que acompanha a rolagem quadro a quadro
-  const flutuantes = [...document.querySelectorAll<HTMLElement>('[data-flutua]')];
   const main = document.querySelector<HTMLElement>('main');
   const laminas = [...document.querySelectorAll<HTMLElement>('[data-slide]')];
   const miolos = laminas.map((s) => s.firstElementChild as HTMLElement);
@@ -117,11 +133,7 @@ if (calmo) {
   const atualizar = () => {
     pedido = 0;
     const y = window.scrollY, vh = window.innerHeight;
-    for (const f of flutuantes) {
-      if (y > vh * 1.2) continue;
-      f.style.transform = `translate3d(0, ${(y * Number(f.dataset.flutua || 0.15)).toFixed(1)}px, 0)`;
-    }
-    // TESTE (rolagem horizontal): quem prende as lâminas na tela é o CSS (sticky). Aqui só o deslize lateral: na
+    // Rolagem horizontal: quem prende as lâminas na tela é o CSS (sticky). Aqui só o deslize lateral: na
     // troca, a atual sai pela esquerda e a seguinte entra pela direita, coladas. ys é a rolagem levemente amortecida.
     ys += (y - ys) * 0.3;
     if (animando || Math.abs(y - ys) < 0.4) ys = y; // no encaixe o movimento já é suavizado
@@ -149,11 +161,12 @@ if (calmo) {
       miolos.forEach((m, i) => {
         const entra = ps[i], sai = ps[i + 1] ?? 0;
         const x = sai > 0 ? -sai * vw : (1 - entra) * vw;
+        // As páginas fora da tela ficam só deslocadas para o lado (o <main> recorta o que sobra). Não são escondidas
+        // com visibility/display, para continuarem no leitor de tela e na ordem da tecla Tab.
         m.style.transform = x ? `translate3d(${x.toFixed(1)}px, 0, 0)` : '';
-        m.style.visibility = entra <= 0 || sai >= 1 ? 'hidden' : '';
       });
       (window as unknown as { __laminas?: number[] }).__laminas = ps;
-      // o endereço acompanha a página em que a pessoa está (#entregas, #como-funciona...), sem criar histórico
+      // o endereço acompanha a página em que a pessoa está (#o-que-entrega, #como-funciona...), sem criar histórico
       const atual = ps.reduce((m, p, i) => (p >= 0.5 ? i : m), 0);
       // sobre a última página (a preta) o cabeçalho fica escuro também
       // (ao descer até o rodapé, que é claro, o cabeçalho volta a ficar claro como ele)
@@ -184,32 +197,64 @@ if (calmo) {
   // página seguinte (ou a anterior) e ela para certinha no lugar. Com o dedo, o teclado ou a barra de rolagem, se a
   // rolagem parar no meio de uma troca, a página termina o movimento sozinha no sentido em que ia.
   let ultimoY = window.scrollY, sentido = 1, espera = 0, tocando = false, fimAnim = 0, ultimaRoda = 0;
+  let vez = 0; // um novo destino cancela o movimento anterior
   const irPara = (alvo: number) => {
     animando = true;
-    const y0 = window.scrollY, t0 = performance.now(), DUR = 1300;
+    const esta = ++vez, y0 = window.scrollY, t0 = performance.now(), DUR = 1300;
     const quadro = (t: number) => {
+      if (esta !== vez) return;
       const k = Math.min(1, (t - t0) / DUR), e = k < 0.5 ? 4 * k * k * k : 1 - Math.pow(-2 * k + 2, 3) / 2;
       window.scrollTo({ top: y0 + (alvo - y0) * e, behavior: 'instant' });
       if (k < 1) requestAnimationFrame(quadro); else { animando = false; fimAnim = performance.now(); }
     };
     requestAnimationFrame(quadro);
   };
+  // para onde uma "rolagem" no sentido d (1 desce, -1 sobe) leva, se a pessoa está na divisa de uma troca de página
+  const vizinha = (d: number) => {
+    const y = window.scrollY;
+    for (let i = 1; i < laminas.length; i++) {
+      const ini = inicios[i], fim = ini + folgaAtual;
+      if (d > 0 ? y >= ini - 2 && y < fim - 2 : y > ini + 2 && y <= fim + 2) return d > 0 ? fim : ini;
+    }
+    return null;
+  };
+  // Teclado: as teclas de rolagem trocam de página (fora das divisas, a rolagem normal do navegador continua valendo)
+  window.addEventListener('keydown', (ev) => {
+    if (ev.ctrlKey || ev.altKey || ev.metaKey) return;
+    const alvoTecla = ev.target as HTMLElement | null;
+    if (alvoTecla?.closest?.('input, textarea, select, [contenteditable="true"]')) return;
+    const interativo = !!alvoTecla?.closest?.('a, button');
+    let destino: number | null = null;
+    if (ev.key === 'PageDown' || ev.key === 'ArrowDown' || (ev.key === ' ' && !ev.shiftKey && !interativo)) destino = vizinha(1);
+    else if (ev.key === 'PageUp' || ev.key === 'ArrowUp' || (ev.key === ' ' && ev.shiftKey && !interativo)) destino = vizinha(-1);
+    else if (ev.key === 'Home') destino = 0;
+    else if (ev.key === 'End') destino = inicios[laminas.length - 1] + folgaAtual;
+    else return;
+    if (animando) { ev.preventDefault(); return; }
+    if (destino === null) return;
+    ev.preventDefault();
+    irPara(destino);
+  });
+  // Foco (tecla Tab, leitor de tela): quando o foco entra num link de outra página, essa página vem para a tela
+  document.addEventListener('focusin', (ev) => {
+    const n = laminas.findIndex((s) => s.contains(ev.target as Node));
+    if (n < 0) return;
+    const lugar = n === 0 ? 0 : inicios[n] + folgaAtual, fimDela = inicios[n + 1] ?? Infinity, y = window.scrollY;
+    if (y >= lugar - 2 && y <= fimDela + 2) return; // já está nela
+    irPara(lugar);
+  });
   window.addEventListener('wheel', (ev) => {
     if (ev.ctrlKey) return; // zoom do navegador
     const agora = performance.now(), novoGesto = agora - ultimaRoda > 90;
     ultimaRoda = agora;
     if (animando) { ev.preventDefault(); return; }
-    const d = Math.sign(ev.deltaY), y = window.scrollY;
+    const d = Math.sign(ev.deltaY);
     if (!d) return;
-    for (let i = 1; i < laminas.length; i++) {
-      const ini = inicios[i], fim = ini + folgaAtual;
-      if (d > 0 ? y >= ini - 2 && y < fim - 2 : y > ini + 2 && y <= fim + 2) {
-        ev.preventDefault();
-        // a inércia do touchpad continua mandando giros depois da troca: só um gesto novo dispara a próxima
-        if (novoGesto || agora - fimAnim > 700) irPara(d > 0 ? fim : ini);
-        return;
-      }
-    }
+    const destino = vizinha(d);
+    if (destino === null) return;
+    ev.preventDefault();
+    // a inércia do touchpad continua mandando giros depois da troca: só um gesto novo dispara a próxima
+    if (novoGesto || agora - fimAnim > 700) irPara(destino);
   }, { passive: false });
   // links internos (ex.: "Como funciona") levam à página certa, já encaixada
   document.querySelectorAll<HTMLAnchorElement>('a[href^="#"]').forEach((a) => a.addEventListener('click', (ev) => {

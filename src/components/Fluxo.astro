@@ -57,7 +57,11 @@ import { PASSOS } from '../config';
   <div class="marcas md:hidden" aria-hidden="true">
     {PASSOS.map((_, i) => <span data-marca class={i === 0 ? 'on' : ''}></span>)}
   </div>
-  <p class="mt-6 text-xs text-mute">Exemplo ilustrativo, com dados fictícios.</p>
+  <div class="mt-6 flex flex-wrap items-center justify-between gap-x-6 gap-y-2">
+    <p class="text-xs text-mute">Exemplo ilustrativo, com dados fictícios.</p>
+    {/* quem preferir pode parar a troca automática dos cartões (aparece só quando há animação) */}
+    <button type="button" data-pausa hidden aria-pressed="false" class="link py-1.5 text-xs text-mute">Pausar animação</button>
+  </div>
 </div>
 
 <style>
@@ -129,8 +133,8 @@ import { PASSOS } from '../config';
   }
 
   /* ── estados (postos pelo script) ── */
-  .is-espera .cabeca { opacity: 0.4; }
-  .is-espera .painel { opacity: 0.55; }
+  .is-espera .cabeca { opacity: 0.62; }
+  .is-espera .painel { opacity: 0.65; }
   .is-espera .s { opacity: 0; }
   .is-espera mark { background-color: transparent; color: inherit; }
   .is-espera .fio, .is-espera .c { transform: scaleX(0); }
@@ -155,7 +159,7 @@ import { PASSOS } from '../config';
     const celular = window.matchMedia('(max-width: 767px)');
     const animar = !window.matchMedia('(prefers-reduced-motion: reduce)').matches;
     const PASSO = 3600, PAUSA = 2400;
-    let n = -1, relogio = 0, rodando = false, dedo = false, espera = 0;
+    let n = -1, relogio = 0, rodando = false, dedo = false, espera = 0, pausado = false;
 
     const posicao = (i: number) => etapas[i].offsetLeft - etapas[0].offsetLeft;
     // etapa mais próxima da borda esquerda do carrossel
@@ -180,7 +184,16 @@ import { PASSOS } from '../config';
     const avancar = () => {
       n = n >= etapas.length ? 0 : n + 1;
       por(n);
-      relogio = window.setTimeout(avancar, n === etapas.length ? PAUSA : PASSO);
+      // com a animação pausada, a etapa escolhida fica na frente e nada mais troca sozinho
+      if (!pausado) relogio = window.setTimeout(avancar, n === etapas.length ? PAUSA : PASSO);
+      // para leitores de tela: qual cartão está em evidência
+      const frente = Math.max(0, Math.min(etapas.length - 1, n));
+      etapas.forEach((e, i) => e.querySelector('button')?.setAttribute('aria-current', String(i === frente)));
+    };
+    // traz a etapa i para a frente (ou, se ela já está na frente, passa a vez para a próxima)
+    const escolher = (i: number) => {
+      const alvo = etapas[i].dataset.pos === '0' ? (i + 1) % etapas.length : i;
+      window.clearTimeout(relogio); n = alvo - 1; avancar();
     };
 
     // quem desliza com o dedo escolhe a etapa: o fluxo retoma a partir dela
@@ -214,10 +227,29 @@ import { PASSOS } from '../config';
       document.addEventListener('click', (ev) => {
         if (!rodando || (ev.target as Element | null)?.closest?.('a, button')) return;
         const i = qual(ev.clientX, ev.clientY);
-        if (i < 0) return;
-        const alvo = etapas[i].dataset.pos === '0' ? (i + 1) % etapas.length : i;
-        window.clearTimeout(relogio); n = alvo - 1; avancar();
+        if (i >= 0) escolher(i);
       });
+      // Teclado e leitor de tela: o título de cada cartão vira um botão que traz o cartão para a frente.
+      etapas.forEach((e, i) => {
+        const titulo = e.querySelector('h3');
+        if (!titulo) return;
+        const botao = document.createElement('button');
+        botao.type = 'button'; botao.className = 'titulo-botao'; botao.textContent = titulo.textContent;
+        titulo.textContent = ''; titulo.append(botao);
+        botao.addEventListener('click', () => { if (rodando) escolher(i); });
+      });
+      // Pausar / retomar a troca automática (WCAG 2.2.2: movimento que dura mais de 5 s precisa poder ser parado)
+      const pausa = document.querySelector<HTMLButtonElement>('[data-pausa]');
+      if (pausa) {
+        pausa.hidden = false;
+        pausa.addEventListener('click', () => {
+          pausado = !pausado;
+          pausa.textContent = pausado ? 'Retomar animação' : 'Pausar animação';
+          pausa.setAttribute('aria-pressed', String(pausado));
+          window.clearTimeout(relogio);
+          if (!pausado && rodando) relogio = window.setTimeout(avancar, 600);
+        });
+      }
       // a mãozinha aparece sobre qualquer cartão
       document.addEventListener('mousemove', (ev) => {
         const sobre = rodando && qual(ev.clientX, ev.clientY) >= 0;
